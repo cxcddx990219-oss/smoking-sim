@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smoking Simulator: Cyberpunk Edition</title>
+    <style>
+        /* --- GLOBAL STYLES --- */
+        body {
+            margin: 0;
+            background: #000 url('bg.png') no-repeat center center fixed;
+            background-size: cover;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+            color: #fff;
+            user-select: none;
+            touch-action: none;
+            cursor: default;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        body::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #rainCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+            opacity: 0.8;
+            mix-blend-mode: screen;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            image-rendering: pixelated;
+            cursor: none;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* --- UI ELEMENTS --- */
+        .ui-layer {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            padding: 0 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 1.4rem;
+            text-shadow: 0 0 10px #0ff;
+        }
+
+        .header .subtitle {
+            font-size: 0.8rem;
+            color: #88c0d0;
+        }
+
+        .tape-btn {
+            pointer-events: auto;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid #f0f;
+            color: #f0f;
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 0.8rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0 5px rgba(255, 0, 255, 0.4);
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .tape-btn:hover {
+            background: rgba(255, 0, 255, 0.1);
+            transform: scale(1.05);
+        }
+
+        .mixer-panel {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 380px;
+            background: rgba(18, 18, 22, 0.9);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 50;
+            pointer-events: auto;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+        }
+
+        .track-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 10px;
+        }
+
+        .album-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, #1db954, #104d24);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+        }
+
+        .meta {
+            overflow: hidden;
+        }
+
+        .song-name {
+            font-size: 0.9rem;
+            font-weight: bold;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .artist {
+            font-size: 0.7rem;
+            color: #888;
+        }
+
+        .sliders {
+            display: flex;
+            gap: 15px;
+        }
+
+        .vol-group {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .vol-icon {
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: #444;
+            border-radius: 2px;
+            outline: none;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        #lighter-cursor {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 40px;
+            height: 40px;
+            font-size: 30px;
+            pointer-events: none;
+            z-index: 100;
+            transform: translate(-50%, -50%);
+            display: none;
+            filter: drop-shadow(0 0 10px orange);
+            text-align: center;
+            line-height: 40px;
+        }
+
+        .instruction-tip {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -150%);
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            pointer-events: none;
+            text-shadow: 0 2px 5px #000;
+            opacity: 0;
+            transition: opacity 0.5s;
+            z-index: 40;
+        }
+
+        .show-tip {
+            opacity: 1;
+        }
+
+        /* --- GAME LOOP ACTIONS --- */
+        .action-icon {
+            position: absolute;
+            bottom: 80px;
+            font-size: 3rem;
+            cursor: pointer;
+            opacity: 0.2;
+            transition: all 0.3s;
+            z-index: 60;
+            filter: grayscale(100%);
+        }
+
+        .action-icon.active {
+            opacity: 1;
+            filter: grayscale(0%);
+            transform: scale(1.1);
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
+        }
+
+        #pack-icon {
+            left: 40px;
+        }
+
+        #ashtray-icon {
+            right: 40px;
+            bottom: 70px;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="rainCanvas"></canvas>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="lighter-cursor">🔥</div>
+    <div id="instruction" class="instruction-tip">Move flame to tip to light</div>
+
+    <!-- GAME LOOP UI -->
+    <div id="pack-icon" class="action-icon" title="Get new cigarette">📦</div>
+    <div id="ashtray-icon" class="action-icon" title="Dispose cigarette">🗑️</div>
+
+    <div class="ui-layer">
+        <div class="header">
+            <h1>NEON SMOKE</h1>
+            <div class="subtitle">CYBERPUNK v20.77</div>
+        </div>
+        <div class="tape-btn-container">
+            <button class="tape-btn" onclick="document.getElementById('fileInput').click()">
+                📂 INSERT TAPE
+            </button>
+            <input type="file" id="fileInput" accept="audio/*" style="display: none;">
+        </div>
+    </div>
+
+    <audio id="musicPlayer" loop crossorigin="anonymous"></audio>
+
+    <div class="mixer-panel">
+        <div class="track-info">
+            <div class="album-icon">🎵</div>
+            <div class="meta">
+                <div class="song-name" id="trackName">Waiting for Tape...</div>
+                <div class="artist">Local System</div>
+            </div>
+        </div>
+        <div class="sliders">
+            <div class="vol-group">
+                <span class="vol-icon">🎵</span>
+                <input type="range" id="volMusic" min="0" max="1" step="0.01" value="0.3">
+            </div>
+            <div class="vol-group">
+                <span class="vol-icon">🔥</span>
+                <input type="range" id="volSFX" min="0" max="1" step="0.01" value="0.6">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. RAIN SYSTEM ---
+        const rainCanvas = document.getElementById('rainCanvas');
+        const rctx = rainCanvas.getContext('2d');
+        let rw, rh, rainDrops = [];
+
+        function initRain() {
+            rw = rainCanvas.width = window.innerWidth;
+            rh = rainCanvas.height = window.innerHeight;
+            rainDrops = [];
+            for (let i = 0; i < 80; i++) rainDrops.push({ x: Math.random() * rw, y: Math.random() * rh, l: Math.random() * 20 + 10, s: Math.random() * 10 + 5 });
+        }
+        function drawRain() {
+            rctx.clearRect(0, 0, rw, rh);
+            rctx.strokeStyle = 'rgba(174, 216, 255, 0.5)'; rctx.lineWidth = 1; rctx.beginPath();
+            for (let d of rainDrops) {
+                rctx.moveTo(d.x, d.y); rctx.lineTo(d.x, d.y + d.l);
+                d.y += d.s; if (d.y > rh) { d.y = -d.l; d.x = Math.random() * rw; }
+            }
+            rctx.stroke(); requestAnimationFrame(drawRain);
+        }
+        initRain(); drawRain();
+
+        // --- 2. GAME SYSTEM ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, cx, cy;
+
+        // UI Refs
+        const lighterEl = document.getElementById('lighter-cursor');
+        const instructEl = document.getElementById('instruction');
+        const trackNameEl = document.getElementById('trackName');
+        const fileInput = document.getElementById('fileInput');
+        const packEl = document.getElementById('pack-icon');
+        const ashtrayEl = document.getElementById('ashtray-icon');
+
+        // --- STATE ---
+        const STATE = { INTRO: 0, LIGHTING: 1, SIMULATION: 2, FINISHED: 3, DISPOSED: 4 };
+        let currentState = STATE.INTRO;
+
+        // --- CIGARETTE PHYSICS ---
+        const CIG_Y_OFFSET = 60;
+        const FILTER_WIDTH = 40;
+        const MAX_PAPER_WIDTH = 120;
+        const MIN_PAPER_WIDTH = 5;
+
+        let burnProgress = 0;
+        let ashLength = 0;
+
+        let fallingChunks = [];
+        let smokeParticles = [];
+        let emberIntensity = 0;
+        let smokeLevel = 0;
+        let isHolding = false;
+        let mouseX = 0, mouseY = 0;
+
+        // --- AUDIO ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let actx, gainMusic, gainSFX, rainNode, hissNode, audioStarted = false;
+
+        function initAudio() {
+            if (actx) return;
+            actx = new AudioContext();
+
+            gainMusic = actx.createGain(); gainMusic.gain.value = document.getElementById('volMusic').value; gainMusic.connect(actx.destination);
+            gainSFX = actx.createGain(); gainSFX.gain.value = document.getElementById('volSFX').value; gainSFX.connect(actx.destination);
+
+            const bSize = actx.sampleRate * 2; const rBuf = actx.createBuffer(1, bSize, actx.sampleRate);
+            const d = rBuf.getChannelData(0); let last = 0;
+            for (let i = 0; i < bSize; i++) { let w = Math.random() * 2 - 1; d[i] = (last + (0.02 * w)) / 1.02; last = d[i]; d[i] *= 4.0; }
+            rainNode = actx.createBufferSource(); rainNode.buffer = rBuf; rainNode.loop = true;
+            let rf = actx.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 600;
+            let rg = actx.createGain(); rg.gain.value = 0.5;
+            rainNode.connect(rf); rf.connect(rg); rg.connect(gainMusic); rainNode.start();
+
+            const hBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+            const hd = hBuf.getChannelData(0); for (let i = 0; i < hd.length; i++) hd[i] = Math.random() * 2 - 1;
+            let hSrc = actx.createBufferSource(); hSrc.buffer = hBuf; hSrc.loop = true;
+            let hf = actx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 4000;
+            hissNode = actx.createGain(); hissNode.gain.value = 0;
+            hSrc.connect(hf); hf.connect(hissNode); hissNode.connect(gainSFX); hSrc.start();
+        }
+
+        function playLighter() {
+            if (!actx) return; const t = actx.currentTime;
+            let o = actx.createOscillator(); o.frequency.setValueAtTime(2000, t);
+            let g = actx.createGain(); g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.01, t + 0.05);
+            o.connect(g); g.connect(gainSFX); o.start(); o.stop(t + 0.1);
+        }
+        function playAsh() {
+            if (!actx) return; const t = actx.currentTime;
+            let n = actx.createBufferSource(); n.buffer = rainNode.buffer;
+            let f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500;
+            let g = actx.createGain(); g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+            n.connect(f); f.connect(g); g.connect(gainSFX); n.start(); n.stop(t + 0.2);
+        }
+
+        fileInput.addEventListener('change', (e) => {
+            const f = e.target.files[0]; if (f) {
+                trackNameEl.innerText = f.name; const url = URL.createObjectURL(f);
+                const p = document.getElementById('musicPlayer'); p.src = url;
+                if (!actx) initAudio(); actx.resume();
+                let src = actx.createMediaElementSource(p); src.connect(gainMusic); p.play(); audioStarted = true;
+            }
+        });
+        document.getElementById('volMusic').addEventListener('input', e => { if (gainMusic) gainMusic.gain.setTargetAtTime(e.target.value, actx.currentTime, 0.1); });
+        document.getElementById('volSFX').addEventListener('input', e => { if (gainSFX) gainSFX.gain.setTargetAtTime(e.target.value, actx.currentTime, 0.1); });
+
+        // --- GAME LOGIC ---
+        function resize() {
+            width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight;
+            cx = width / 2; cy = height / 2 + CIG_Y_OFFSET;
+            rw = rainCanvas.width = window.innerWidth; rh = rainCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize); resize();
+
+        class SmokeParticle {
+            constructor(x, y) {
+                this.x = x; this.y = y; this.life = 1.0;
+                this.vx = (Math.random() - 0.5) * 0.5; this.vy = -1 - Math.random(); this.size = 2 + Math.random() * 3;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.life -= 0.01; this.size += 0.05; this.vx += (Math.random() - 0.5) * 0.1; }
+            draw(c) { c.fillStyle = `rgba(200,200,200,${this.life * 0.3})`; c.fillRect(this.x, this.y, this.size, this.size); }
+        }
+
+        class FallingChunk {
+            constructor(x, y, length, width) {
+                this.x = x; this.y = y; this.length = length; this.width = width;
+                this.angle = 0; this.va = (Math.random() - 0.5) * 0.2; this.vy = 0; this.life = 1.0;
+            }
+            update() { this.vy += 0.2; this.y += this.vy; this.x += (Math.random() - 0.5) * 1; this.angle += this.va; this.life -= 0.015; }
+            draw(c) {
+                c.save(); c.translate(this.x + this.length / 2, this.y + this.width / 2); c.rotate(this.angle); c.translate(-this.length / 2, -this.width / 2);
+                c.globalAlpha = this.life; c.fillStyle = '#555'; c.fillRect(0, 0, this.length, this.width);
+                c.fillStyle = '#888'; for (let i = 0; i < this.length; i += 2) { if (Math.random() > 0.5) c.fillRect(i, 2, 2, this.width - 4); }
+                c.restore();
+            }
+        }
+
+        function dropAsh(bx, by, len) {
+            playAsh(); fallingChunks.push(new FallingChunk(bx, by, len, 14)); ashLength = 4 + Math.random() * 6;
+        }
+
+        // Action Handlers
+        ashtrayEl.addEventListener('click', () => {
+            if (currentState === STATE.FINISHED) {
+                currentState = STATE.DISPOSED;
+                ashtrayEl.classList.remove('active');
+                packEl.classList.add('active'); // Enable Pack
+                // SFX for disposal? Maybe play ash sound
+                playAsh();
+            }
+        });
+
+        packEl.addEventListener('click', () => {
+            if (currentState === STATE.DISPOSED) {
+                // RESET
+                burnProgress = 0;
+                ashLength = 0;
+                currentState = STATE.INTRO;
+                packEl.classList.remove('active');
+                lighterEl.style.display = 'block'; // Reset lighter visibility logic
+                // Update instruction
+                instructEl.innerText = "Move flame to tip to light";
+            }
+        });
+
+        function updateCursor(e) {
+            mouseX = e.clientX; mouseY = e.clientY;
+            let tipX = cx + MAX_PAPER_WIDTH;
+            if (currentState !== STATE.INTRO && currentState !== STATE.LIGHTING && currentState !== STATE.DISPOSED) {
+                tipX = cx + (MAX_PAPER_WIDTH - burnProgress) + ashLength;
+            }
+
+            if (currentState === STATE.INTRO || currentState === STATE.LIGHTING) {
+                const dist = Math.hypot(mouseX - tipX, mouseY - cy);
+                lighterEl.style.display = 'block'; lighterEl.style.left = mouseX + 'px'; lighterEl.style.top = mouseY + 'px';
+
+                if (dist < 50) {
+                    currentState = STATE.LIGHTING;
+                    lighterEl.style.transform = 'translate(-50%, -50%) scale(1.5)';
+                    instructEl.innerText = "CLICK TO IGNITE"; instructEl.classList.add('show-tip');
+                } else {
+                    currentState = STATE.INTRO;
+                    lighterEl.style.transform = 'translate(-50%, -50%) scale(1.0)';
+                    instructEl.innerText = "Move flame to tip"; instructEl.classList.add('show-tip');
+                }
+            } else {
+                lighterEl.style.display = 'none'; instructEl.classList.remove('show-tip');
+            }
+        }
+
+        function handleStart(e) {
+            if (e.target.closest('.tape-btn') || e.target.closest('.mixer-panel') || e.target.closest('.action-icon')) return;
+            e.preventDefault();
+            if (!audioStarted) { initAudio(); if (actx) actx.resume(); audioStarted = true; }
+            if (currentState === STATE.LIGHTING) {
+                playLighter(); currentState = STATE.SIMULATION; emberIntensity = 2.0;
+                for (let i = 0; i < 15; i++) smokeParticles.push(new SmokeParticle(cx + MAX_PAPER_WIDTH, cy));
+            } else if (currentState === STATE.SIMULATION) { isHolding = true; }
+        }
+        function handleEnd() { isHolding = false; }
+
+        window.addEventListener('mousemove', updateCursor);
+        window.addEventListener('mousedown', handleStart); window.addEventListener('mouseup', handleEnd);
+        window.addEventListener('touchmove', e => { e.preventDefault(); updateCursor(e.touches[0]); }, { passive: false });
+        window.addEventListener('touchstart', e => { updateCursor(e.touches[0]); handleStart(e); }, { passive: false });
+        window.addEventListener('touchend', handleEnd);
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            // Positions
+            const filterX = cx - 70;
+            const paperX = filterX + FILTER_WIDTH;
+            const burnX = paperX + (MAX_PAPER_WIDTH - burnProgress);
+            const ashTipX = burnX + ashLength;
+            const currentPaperW = MAX_PAPER_WIDTH - burnProgress;
+
+            // DRAWING LOGIC controlled by state
+            if (currentState === STATE.DISPOSED) {
+                // Show nothing of the cigarette
+            } else {
+                // Draw Cigarette Body (Always visible unless disposed)
+                ctx.fillStyle = '#c78d48'; ctx.fillRect(filterX, cy - 8, FILTER_WIDTH, 16); // Filter
+                ctx.fillStyle = 'rgba(0,0,0,0.1)'; for (let i = 0; i < 10; i++) ctx.fillRect(filterX + Math.random() * FILTER_WIDTH, cy - 6 + Math.random() * 12, 1, 1);
+
+                if (currentPaperW > 0) {
+                    ctx.fillStyle = '#e0e0e0'; ctx.fillRect(paperX, cy - 8, currentPaperW, 16);
+                    if (currentPaperW > 15) { ctx.fillStyle = 'rgba(0,0,0,0.1)'; ctx.font = '10px monospace'; ctx.fillText("CYBER", paperX + 10, cy + 4); }
+                }
+
+                // Ash & Glow
+                if ((currentState === STATE.SIMULATION || currentState === STATE.FINISHED) && ashLength > 0) {
+                    ctx.fillStyle = '#444'; ctx.fillRect(burnX, cy - 7, ashLength, 14);
+                    for (let x = 0; x < ashLength; x += 2) {
+                        let g = Math.floor(Math.random() * 80 + 110);
+                        ctx.fillStyle = `rgb(${g},${g},${g})`; let h = 14; let y = cy - 7;
+                        if (Math.random() > 0.6) { y += 1; h -= 2; }
+                        if (Math.random() < 0.9) ctx.fillRect(burnX + x, y, 2, h);
+                    }
+                    if (emberIntensity > 0.1 && currentState !== STATE.FINISHED) { // No glow if finished
+                        ctx.shadowBlur = 10 + emberIntensity * 10; ctx.shadowColor = '#ff4500';
+                        ctx.fillStyle = `rgba(255, 70, 0, ${Math.min(1, emberIntensity / 2)})`;
+                        ctx.beginPath(); ctx.ellipse(ashTipX, cy, 3, 7, 0, 0, Math.PI * 2); ctx.fill();
+                        ctx.shadowBlur = 0;
+                    }
+                } else if (currentState === STATE.INTRO || currentState === STATE.LIGHTING) {
+                    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(paperX + MAX_PAPER_WIDTH, cy, 3, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+
+            // SIMULATION LOOP
+            if (currentState === STATE.SIMULATION) {
+                if (currentPaperW <= MIN_PAPER_WIDTH) {
+                    // REACHED END
+                    currentState = STATE.FINISHED;
+                    emberIntensity = 0; smokeLevel = 0;
+                    if (hissNode) hissNode.gain.setTargetAtTime(0, actx.currentTime, 0.1);
+                    // ACTIVATE ASHTRAY
+                    ashtrayEl.classList.add('active');
+                } else {
+                    if (isHolding) {
+                        emberIntensity = Math.min(emberIntensity + 0.1, 3);
+                        burnProgress += 0.08; ashLength += 0.08;
+                        smokeLevel = 1.0;
+                        if (hissNode) hissNode.gain.setTargetAtTime(0.3, actx.currentTime, 0.1);
+                        if (ashLength > 40) dropAsh(burnX, cy - 7, ashLength);
+                    } else {
+                        emberIntensity *= 0.95; smokeLevel = 0.1;
+                        if (hissNode) hissNode.gain.setTargetAtTime(0, actx.currentTime, 0.1);
+                    }
+                    if (Math.random() < smokeLevel) smokeParticles.push(new SmokeParticle(ashTipX, cy));
+                }
+            }
+
+            // Particles update
+            for (let i = smokeParticles.length - 1; i >= 0; i--) { let p = smokeParticles[i]; p.update(); p.draw(ctx); if (p.life <= 0) smokeParticles.splice(i, 1); }
+            for (let i = fallingChunks.length - 1; i >= 0; i--) { let p = fallingChunks[i]; p.update(); p.draw(ctx); if (p.life <= 0) fallingChunks.splice(i, 1); }
+
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+
+</html>
